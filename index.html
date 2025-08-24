@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bank Base</title>
+<style>
+body{
+    font-family: Arial;
+    background: #f0f4f8;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+}
+.card{
+    background: #fff;
+    padding: 20px;
+    border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    width: 350px;
+    text-align: center;
+}
+input, button{
+    width: 90%;
+    padding: 10px;
+    margin: 8px;
+    border-radius: 8px;
+    border: 1px solid #ccc;
+}
+button{
+    background: #3498db;
+    color: white;
+    border: none;
+    cursor: pointer;
+}
+button:hover{
+    background: #2980b9;
+}
+h2, h3{
+    color: #2c3e50;
+}
+#bank-actions{
+    display: none;
+}
+pre{
+    background: #eee;
+    padding: 10px;
+    border-radius: 8px;
+    text-align: left;
+    overflow-x: auto;
+    margin-top: 10px;
+}
+</style>
+</head>
+<body>
+<div class="card">
+<h2>Bank Base</h2>
+
+<!-- REGISTER -->
+<div id="register">
+<input type="email" id="reg_email" placeholder="Email">
+<input type="password" id="reg_pass" placeholder="Password">
+<button onclick="register()">Register</button>
+</div>
+
+<!-- LOGIN -->
+<div id="login">
+<input type="email" id="log_email" placeholder="Email">
+<input type="password" id="log_pass" placeholder="Password">
+<button onclick="login()">Login</button>
+</div>
+
+<!-- BANK ACTIONS -->
+<div id="bank-actions">
+<p id="balance"></p>
+<input type="number" id="amount" placeholder="Amount">
+<button onclick="deposit()">Deposit</button>
+<button onclick="withdraw()">Withdraw</button>
+<button onclick="statement()">Get Statement</button>
+<pre id="statement_area"></pre>
+<pre id="grouped_summary_area"></pre>
+</div>
+
+<!-- ACCOUNTS SUMMARY -->
+<h3>All Accounts Summary</h3>
+<button onclick="fetchAccountsSummary()">Show Accounts Summary</button>
+<pre id="accounts_summary_area"></pre>
+
+<script>
+const API_URL = "http://127.0.0.1:5000"; 
+let token = "";
+
+// REGISTER
+async function register(){
+    let email = document.getElementById("reg_email").value;
+    let pass = document.getElementById("reg_pass").value;
+    let res = await fetch(`${API_URL}/register`, {
+        method: "POST",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({email, password: pass})
+    });
+    alert(await res.json().then(d => d.message));
+}
+
+// LOGIN
+async function login(){
+    let email = document.getElementById("log_email").value;
+    let pass = document.getElementById("log_pass").value;
+    let res = await fetch(`${API_URL}/login`, {
+        method: "POST",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({email, password: pass})
+    });
+    let data = await res.json();
+    if(res.status === 200){ 
+        token = data.token; 
+        document.getElementById("bank-actions").style.display = "block"; 
+        getBalance(); 
+    }
+    else alert(data.message);
+}
+
+// DEPOSIT
+async function deposit(){
+    let amount = document.getElementById("amount").value;
+    let res = await fetch(`${API_URL}/deposit`,{
+        method:"POST",
+        headers: {"Content-Type":"application/json","x-access-token":token},
+        body: JSON.stringify({amount})
+    });
+    let data = await res.json();
+    alert(data.message); 
+    getBalance();
+}
+
+// WITHDRAW
+async function withdraw(){
+    let amount = document.getElementById("amount").value;
+    let res = await fetch(`${API_URL}/withdraw`,{
+        method:"POST",
+        headers: {"Content-Type":"application/json","x-access-token":token},
+        body: JSON.stringify({amount})
+    });
+    let data = await res.json();
+    alert(data.message); 
+    getBalance();
+}
+
+// GET STATEMENT
+async function getBalance(){ await statement(); }
+
+async function statement(){
+    let res = await fetch(`${API_URL}/statement`, {headers:{"x-access-token":token}});
+    let data = await res.json();
+    if(data.transactions.length > 0){
+        let bal = data.transactions[data.transactions.length-1].balance_after || 0;
+        document.getElementById("balance").innerText = "Balance: ₹" + bal;
+    }
+    let transText = data.transactions.map(d => `${d.date} | ${d.type || 'NA'} | ₹${d.amount || 0} | Balance: ₹${d.balance_after || 0}`).join('\n');
+    document.getElementById("statement_area").innerText = "Transactions:\n" + transText;
+
+    let groupedText = data.grouped_summary.map(d => `${d.type} | Count: ${d.total_transactions} | Total Amount: ₹${d.total_amount}`).join('\n');
+    document.getElementById("grouped_summary_area").innerText = "Grouped Summary:\n" + groupedText;
+}
+
+// FETCH ALL ACCOUNTS + TOTAL BALANCE
+async function fetchAccountsSummary() {
+    try{
+        let res = await fetch(`${API_URL}/accounts_summary`);
+        let data = await res.json();
+
+        let div = document.getElementById("accounts_summary_area");
+        div.innerText = `Total Balance in all accounts: ₹${data.total_balance}\n\n`;
+        data.accounts.forEach(acc=>{
+            div.innerText += `Account ID: ${acc.account_id} | Email: ${acc.email} | Balance: ₹${acc.balance}\n`;
+        });
+    }catch(err){
+        alert("Error fetching accounts: "+err);
+    }
+}
+</script>
+</body>
+</html>
